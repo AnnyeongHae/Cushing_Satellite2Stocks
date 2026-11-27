@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets, local databases, and raw imagery (never commit)
+.env
+*.db
+*.sqlite*
+*.npz
+*.tif
+*.tiff
+*.zip
+*.log
+scratch/
