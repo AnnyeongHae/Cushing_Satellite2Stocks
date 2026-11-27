@@ -53,8 +53,8 @@ In energy forecasting, Garratt et al. (2023) show that under asymmetric loss fun
 ### 3.1 Multi-Source Dataset and Strict Causal Alignment
 To guarantee zero lookahead bias, all inputs for forecasting the week ending Friday $t$ (released by EIA the following Wednesday at 10:30 ET) are aligned strictly to pre-release timestamps:
 - **Official Target & Capacity Surveys:** Weekly Cushing crude oil stocks (EIA series `W_EPC0_SAX_YCUOK_MBBLw`, 2015–2026) collected mandatorily under federal statute (15 U.S.C. §772(b)) via Form EIA-803 (95–100% response rate, with 1–2% statistical imputation for late filings), reconciled against official Form EIA-813 capacity surveys (`crudeoilstorage.xlsx`, 2015–2024). Form EIA-813 distinguishes **Net Shell Capacity** (total physical tank shell volume) from **Working Capacity** (usable volume excluding unusable tank bottoms and safety headroom, averaging ~80.2% of Net Shell at Cushing).
-- **Satellite Imagery:** 425 Sentinel-1 Single-Look Complex (SLC) ascending-orbit passes (Path 34, Sentinel-1A/B/C/D, March 2015–November 2026) acquired from NASA ASF, projected onto an $800 \times 1230$ UTM Zone 14N grid covering all northern and southern Cushing terminals.
-- **Public Fundamentals & Weather:** Lagged EIA PADD 2 refinery inputs and imports, Cushing daily temperature and precipitation (Open-Meteo), and physical arbitrage spreads (`Brent–WTI` and `3-2-1` crack spread) merged strictly at Tuesday 16:00 ET prior to Wednesday EIA release.
+- **Satellite Imagery:** 425 Sentinel-1 Single-Look Complex (SLC) ascending-orbit passes (Path 34, March 2015–November 2026) acquired from NASA ASF, projected onto an $800 \times 1230$ UTM Zone 14N grid. The Sentinel-1 constellation operated at a 6-day revisit cycle during the Sentinel-1A/1B twin era (2016–2021), shifted to a 12-day revisit cycle following Sentinel-1B's power failure in December 2021, and restored higher revisit frequency as Sentinel-1C/1D joined in 2025–2026. Sentinel-2 optical imagery (10 m) is used only for winter clear-sky cross-validation due to ~40% cloud blackout and summer solar-angle shadow loss.
+- **Physical Mass Balance, Fundamentals & Weather:** Cushing inventory evolves as $\Delta \text{Stocks}_t = \text{Inflows}_t^{\text{Canada/Bakken/Permian}} - \text{Refinery Runs}_t^{\text{PADD 2}} - \text{Outflows}_t^{\text{Seaway/Marketlink}\to\text{USGC}}$. Historically, Cushing's inflow/outflow regime shifted structurally as southern pipeline reversals (Seaway Twin, Marketlink) opened direct Gulf Coast exports after 2014, shifting Cushing from chronic bottleneck to export-linked low-utilization cycles (2022–2026). Because official EIA/CER pipeline flow tables suffer 60–90 day publication lags, our real-time fundamental prior uses strictly causal lagged PADD 2 refinery inputs and imports, Open-Meteo daily temperature/precipitation, and Tuesday 16:00 ET physical arbitrage spreads (`Brent–WTI` export pull and `3-2-1` crack refining pull).
 
 ### 3.2 Cross-Validated Tank Detection and 11-Year Lifecycle (Figure 1)
 To prevent static-map bias from newly constructed or demolished tanks, we construct a dynamic 426-tank registry across 17 terminals:
@@ -63,8 +63,8 @@ To prevent static-map bias from newly constructed or demolished tanks, we constr
 
 ![Figure 1](../figures/fig1_tank_lifecycle_eia813.png)
 
-### 3.3 Physical Rationale for Core Contraction ($1.00R \to 0.40R$) vs. Optical ($1.00R$)
-Optical fill estimation requires preserving the full $1.00R$ rim boundary because liquid depth is inferred from the crescent shadow cast by the upper wall onto the floating deck (Wang et al., 2019; Kaleem et al., 2026). In side-looking SAR imagery (39°–44° incidence angle at Cushing), however, $1.00R$ outer boundaries are dominated by fixed wall-to-ground dihedral double-bounce, containment berms, and interference from densely packed neighboring tanks (~2.2$R$ spacing) (Hammer et al., 2017; Villamil Lopez & Stilla, 2021). Meanwhile, the moving floating-roof-to-inner-wall corner scatterer shifts toward the sensor via radar layover into the tank interior (Tsai et al., 2023). Applying calibrated layover alignment (`+24.0 m` East, `+12.0 m` North) and contracting the sampling aperture to $0.40R$ isolates this interior double-bounce core, raising held-out (2025–2026) pure-satellite pass correlation from $r = 0.2988$ (`0.75R`) to $r = 0.6190$ (`0.40R`).
+### 3.3 Physical Rationale for Optical ($1.00R$) vs. GRD vs. SLC Core ($0.40R$)
+Optical fill estimation requires preserving the full $1.00R$ rim boundary because liquid depth is inferred from the crescent shadow cast by the upper wall onto the floating deck (Wang et al., 2019; Kaleem et al., 2026). Between radar products, Sentinel-1 GRD (10 m) is a multilooked amplitude derivative that discards complex phase and smears ~20 m spatial detail, whereas Sentinel-1 SLC preserves raw single-look complex resolution. In side-looking SAR imagery (39°–44° incidence angle at Cushing), $1.00R$ outer boundaries are dominated by fixed wall-to-ground dihedral double-bounce, containment berms, and interference from densely packed neighboring tanks (~2.2$R$ spacing) (Hammer et al., 2017; Villamil Lopez & Stilla, 2021). Meanwhile, the moving floating-roof-to-inner-wall corner scatterer shifts toward the sensor via radar layover into the tank interior (Tsai et al., 2023). Applying calibrated layover alignment (`+24.0 m` East, `+12.0 m` North) and contracting the sampling aperture to $0.40R$ isolates this interior double-bounce core, raising held-out (2025–2026) pure-satellite pass correlation from $r = 0.2988$ (`0.75R`) to $r = 0.6190$ (`0.40R`). Fixed-roof tanks (70 structures, invariant to liquid height) are separated via optical/SAR variance screening and used solely as radiometric calibration anchors.
 
 ---
 
@@ -104,12 +104,12 @@ Estimated strictly on pre-2025 data without manual thresholds, `U-FUSE-MLE` inde
 | `U-FUSE-0` (Zero-Tune Physics) | **`+0.5817`** `/ 661.3 / 925.8 /` **`68.35%`** | **`+0.4693 / 540.8 / 745.2`** `/ 60.20% / 0.023*` | **`+0.4797 / 553.9 / 762.0`** `/ 63.64%` |
 | **`U-FUSE` (Adaptive Delta, Ours)** | `+0.5809 /` **`659.6 / 920.9 / 68.35%`** | `+0.4511 / 547.3 / 762.1 /` **`62.24%`** `/ 0.020*` | `+0.4542 / 563.6 / 787.1 /` **`66.67%`** |
 
-### 5.3 Ex-Ante Conviction Scaling (Figure 3B)
-Partitioning `U-FUSE` strictly by **ex-ante** predicted magnitude ($|\hat{y}_t|$ known prior to release) reveals strong monotonic accuracy scaling across 2017–2026 ($n=515$):
-- All weeks ($|\hat{y}_t| \ge 0$): **68.35%** ($352/515$, 95% CI $[64.2\%, 72.2\%]$, $p = 2.66 \times 10^{-17}$)
-- Moderate-to-large ($|\hat{y}_t| \ge 0.5\text{ Mbbl}$): **76.40%** ($204/267$, 95% CI $[71.0\%, 81.1\%]$, $p = 7.89 \times 10^{-19}$)
-- Large conviction ($|\hat{y}_t| \ge 1.0\text{ Mbbl}$): **87.39%** ($104/119$, 95% CI $[80.2\%, 92.2\%]$, $p = 7.25 \times 10^{-18}$)
-- **Mega-swing conviction ($|\hat{y}_t| \ge 1.5\text{ Mbbl}$): 92.68%** ($38/41$, 95% CI $[80.6\%, 97.5\%]$, $p = 5.24 \times 10^{-9}$), including **4/4 (100.0%)** in the 2025–2026 held-out test period.
+### 5.3 Disjoint Ex-Ante Conviction Scaling (Figure 3B)
+Partitioning `U-FUSE` strictly into **mutually exclusive (disjoint) ex-ante** predicted magnitude bins ($|\hat{y}_t|$ known prior to release) reveals strong monotonic accuracy scaling across 2017–2026 ($n=515$):
+- Small ($|\hat{y}_t| < 0.5\text{ Mbbl}$, $n=248$): **59.68%** ($148/248$, $p = 1.38 \times 10^{-3}$)
+- Moderate ($0.5 \le |\hat{y}_t| < 1.0\text{ Mbbl}$, $n=148$): **67.57%** ($100/148$, $p = 1.15 \times 10^{-5}$)
+- Large ($1.0 \le |\hat{y}_t| < 1.5\text{ Mbbl}$, $n=78$): **84.62%** ($66/78$, $p = 1.74 \times 10^{-10}$)
+- **Mega-swing ($|\hat{y}_t| \ge 1.5\text{ Mbbl}$, $n=41$): 92.68%** ($38/41$, 95% CI $[80.6\%, 97.5\%]$, $p = 5.24 \times 10^{-9}$), including **4/4 (100.0%)** in the 2025–2026 held-out test period.
 
 ![Figure 3](../figures/fig3_champion_v51_performance_and_conviction.png)
 
@@ -158,3 +158,22 @@ During the preparation of this work, the author used generative AI-assisted codi
 21. Villamil Lopez, C., & Stilla, U. (2021). Monitoring of oil tank filling with spaceborne SAR using coherent scatterers. *IEEE JSTARS*. https://ieeexplore.ieee.org/document/9437809/
 22. Wang, Q., Zhang, J., & Hu, X. (2016). Automatic oil reserve analysis through the shadows of exterior floating crest oil tanks in highlight optical satellite images. *Lecture Notes in Computer Science*. https://link.springer.com/10.1007/978-3-319-50832-0_3
 23. Wang, Y., Li, Y., Yu, S., & Liu, Y. (2019). Estimating the volume of oil tanks based on high-resolution remote sensing images. *Remote Sensing*. https://www.mdpi.com/2072-4292/11/7/793
+
+---
+
+## Appendix A. Step-by-Step Reproducible Audit Trail (Sample 10 Weeks, Sep–Nov 2026)
+
+| Week Ending (`fri_dt`) | Fund. Prior (`pred_fund_grpa`) | Sat. 7d Delta (`sat_d7_gated`) | Rain 2d (`mm`) | Sat. Age (`days`) | Kalman Gain (`K_t`) | **`U-FUSE` Forecast (`kbbl`)** | EIA Release (`wed_dt`) | EIA Actual $\Delta$ (`kbbl`) |
+|:---:|---:|---:|---:|---:|---:|---:|:---:|---:|
+| `2026-09-11` | `-481.6` | `+50.5` | `0.0` | `5` | `0.235` | **`-356.6`** | `2026-09-16` | `-684.0` |
+| `2026-09-18` | `-269.5` | `-94.9` | `0.0` | `0` | `0.228` | **`-229.7`** | `2026-09-23` | `-342.0` |
+| `2026-09-25` | `+1,147.2` | `(stale)` | `0.0` | `7` | `0.000` | **`+1,147.2`** | `2026-09-30` | `+2,266.0` |
+| `2026-10-02` | `+2,014.4` | `+284.5` | `1.0` | `2` | `0.266` | **`+1,554.1`** | `2026-10-07` | `+553.0` |
+| `2026-10-09` | `+827.7` | `+466.3` | `0.0` | `-3` | `0.190` | **`+758.9`** | `2026-10-14` | `+444.0` |
+| `2026-10-16` | `-34.1` | `+466.3` | `0.0` | `4` | `0.272` | **`+102.1`** | `2026-10-21` | `+1,862.0` |
+| `2026-10-23` | `+1,886.4` | `+135.5` | `0.0` | `-1` | `0.194` | **`+1,545.9`** | `2026-10-28` | `+987.0` |
+| `2026-10-30` | `+500.5` | `+135.5` | `0.0` | `6` | `0.286` | **`+396.3`** | `2026-11-04` | `-624.0` |
+| `2026-11-06` | `-348.0` | `+948.6` | `0.0` | `1` | `0.304` | **`+46.1`** | `2026-11-11` | `+280.0` |
+| `2026-11-13` | `-235.1` | `(stale)` | `0.0` | `8` | `0.000` | **`-235.1`** | `2026-11-18` | `+106.0` |
+
+*(Full 610-week panel and reproduction script available at https://github.com/AnnyeongHae/Cushing_Satellite2Stocks)*

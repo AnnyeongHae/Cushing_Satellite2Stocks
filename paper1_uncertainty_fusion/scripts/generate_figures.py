@@ -145,10 +145,16 @@ def main():
     ax1.tick_params(axis="x", labelsize=8.5)
     ax1.grid(axis="y", alpha=0.25, linestyle="--")
 
-    thrs = [0, 500, 1000, 1500]
+    p_abs = sub17["pred_ufuse"].abs()
+    disjoint_bins = [
+        ("< 0.5M", p_abs < 500),
+        ("0.5–1.0M", (p_abs >= 500) & (p_abs < 1000)),
+        ("1.0–1.5M", (p_abs >= 1000) & (p_abs < 1500)),
+        (">= 1.5M", p_abs >= 1500),
+    ]
     t_labels, t_hits, err_lo, err_hi = [], [], [], []
-    for thr, lbl in zip(thrs, ["All Weeks", "|Pred| >= 0.5M", "|Pred| >= 1.0M", "|Pred| >= 1.5M"]):
-        s = sub17[sub17["pred_ufuse"].abs() >= thr]
+    for lbl, bmask in disjoint_bins:
+        s = sub17[bmask]
         k = int((np.sign(s["y_delta_kbbl"]) == np.sign(s["pred_ufuse"])).sum())
         nt = len(s)
         pct = k / nt * 100.0
@@ -157,12 +163,12 @@ def main():
         t_hits.append(pct)
         err_lo.append(pct - lo)
         err_hi.append(hi - pct)
-    x_pos = np.arange(len(thrs))
+    x_pos = np.arange(len(disjoint_bins))
     b2 = ax2.bar(x_pos, t_hits, color=["#64748b", "#3b82f6", "#0284c7", "#059669"], width=0.55, yerr=[err_lo, err_hi], capsize=5, error_kw={"ecolor": "#1e293b", "lw": 1.3})
     for b, pct, hi_e in zip(b2, t_hits, err_hi):
         ax2.text(b.get_x() + b.get_width() / 2, pct + hi_e + 1.2, f"{pct:.1f}%", ha="center", va="bottom", fontsize=9.5, fontweight="bold", color="#0f172a")
     ax2.axhline(50.0, color="#ef4444", ls="--", lw=1.0, alpha=0.7, label="Random Walk (50%)")
-    ax2.set_title("(B) U-FUSE Ex-Ante Conviction Tiers (2017–2026, n=515)")
+    ax2.set_title("(B) Disjoint Ex-Ante |Pred| Conviction Bins (2017–2026)")
     ax2.set_xticks(x_pos)
     ax2.set_xticklabels(t_labels)
     ax2.set_ylabel("Directional Hit Rate (%)")
