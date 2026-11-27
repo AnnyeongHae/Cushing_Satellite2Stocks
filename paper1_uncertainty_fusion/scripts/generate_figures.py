@@ -128,20 +128,19 @@ def main():
     # Figure 3: Held-Out 2025-2026 Model Comparison & 9-Yr Ex-Ante Conviction Tiers
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.5, 4.6), dpi=300)
     sub_lb = df[df["fri_dt"] >= "2025-01-01"].dropna(subset=["y_delta_kbbl", "pred_ufuse"]).copy()
-    m_names = ["B0: AR(1)\nBaseline", "B1: Fund-GrpA\n(No Sat)", "B2: Level-KF\n(Prior Fusion)", "U-FUSE-0\n(Zero-Tune)", "U-FUSE (Ours)\n(Adaptive Delta)"]
-    m_cols = ["pred_ar1", "pred_fund_grpa", "pred_level_kf", "pred_ufuse_zerotune", "pred_ufuse"]
-    hits, maes = [], []
+    m_names = ["B0: AR(1)\nBaseline", "B2: Fund-GrpA\n(No Sat)", "B3: Level-KF\n(Prior Fusion)", "B4: ConstK-KF\n(Fixed Gain)", "U-FUSE (Ours)\n(Adaptive Delta)"]
+    m_cols = ["pred_ar1", "pred_fund_grpa", "pred_level_kf", "pred_constk", "pred_ufuse"]
+    rs, maes = [], []
     for c in m_cols:
-        hits.append(float(np.mean(np.sign(sub_lb["y_delta_kbbl"]) == np.sign(sub_lb[c])) * 100.0))
+        rs.append(float(np.corrcoef(sub_lb["y_delta_kbbl"], sub_lb[c])[0, 1]))
         maes.append(float(np.mean(np.abs(sub_lb["y_delta_kbbl"] - sub_lb[c]))))
     colors = ["#94a3b8", "#64748b", "#60a5fa", "#0284c7", "#0f766e"]
-    bars = ax1.bar(m_names, hits, color=colors, width=0.55)
-    for b, h, m in zip(bars, hits, maes):
-        ax1.text(b.get_x() + b.get_width() / 2, h + 0.6, f"{h:.1f}%\n(MAE {m:.0f})", ha="center", va="bottom", fontsize=8, fontweight="bold")
-    ax1.axhline(50.0, color="#ef4444", ls="--", lw=1.0, alpha=0.7)
-    ax1.set_title("(A) Held-Out Test Performance (2025–2026, n=98)")
-    ax1.set_ylabel("Directional Hit Rate (%)")
-    ax1.set_ylim(45, 70)
+    bars = ax1.bar(m_names, rs, color=colors, width=0.55)
+    for b, rv, m in zip(bars, rs, maes):
+        ax1.text(b.get_x() + b.get_width() / 2, rv + 0.008, f"r={rv:+.3f}\n(MAE {m:.0f})", ha="center", va="bottom", fontsize=8, fontweight="bold")
+    ax1.set_title("(A) Held-Out Test Correlation & MAE (2025–2026, n=98)")
+    ax1.set_ylabel("Out-of-Sample Correlation (r)")
+    ax1.set_ylim(0.0, 0.34)
     ax1.tick_params(axis="x", labelsize=8.5)
     ax1.grid(axis="y", alpha=0.25, linestyle="--")
 

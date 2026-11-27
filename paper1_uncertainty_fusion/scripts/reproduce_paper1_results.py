@@ -1,17 +1,16 @@
 """
-Paper 1 Self-Contained Replication Script (v5.3 Baseline: 0.40R SAR Core + Adaptive Delta-Space Kalman)
-Reproduces all Paper 1 empirical results strictly from the public CSV files in ../data/:
+Paper 1 Self-Contained Replication Script (True-Date Unified Baseline: 0.40R SAR Core + Adaptive Delta-Space Kalman)
+Reproduces all Paper 1 empirical results strictly from ../data/:
   1. Form EIA-813 Capacity Reconciliation (2015-2024 MAE & MAPE)
-  2. Pure-MLE State-Space Discovery (U-shaped utilization error, rainfall attenuation, EIA noise)
-  3. Out-of-Sample Evaluation (2017-2026 Full n=515, 2025-2026 Held-Out n=98, Fresh-Pass Held-Out n=76):
-     r, CRPS, MAE, Directional Hit%, 90% Coverage, PIT KS p-value, DM p-value vs Fund-GA
-  4. Ex-Ante Conviction Tiers (|Pred| >= 0, 0.5M, 1.0M, 1.5M) with 95% Wilson CI & Binomial p-values
+  2. Out-of-Sample Evaluation (2017-2026 Full n=515, Post-2019 n=411, 2025-2026 Held-Out n=98):
+     r, CRPS, MAE, Directional Hit%, 90% Coverage, PIT KS p-value, DM p-value vs Fund-GrpA
+  3. Disjoint Ex-Ante Conviction Bins (<0.5M, 0.5-1.0M, 1.0-1.5M, >=1.5M) with 95% Wilson CI & Binomial p-values
 """
 import math
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from scipy import optimize, stats
+from scipy import stats
 
 BASE = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE / "data"
@@ -71,12 +70,8 @@ def main():
     print(f"  Net Shell MAE = {cap_mae:.1f} kbbl | MAPE = {cap_mape:.2f}%")
 
     df = pd.read_csv(DATA_DIR / "cushing_weekly_replication_panel.csv")
-    df["year"] = pd.to_datetime(df["fri_dt"]).dt.year
-    df["u_scaled"] = (df["util_lag1_pct"].fillna(50.0) - 50.0) / 25.0
-    df["log_precip"] = np.log1p(df["precip_2d_mm"].fillna(0.0).clip(lower=0.0))
-
     n = len(df)
-    cols = ["pred_ar1", "pred_fund_grpa", "pred_level_kf", "pred_fixed_delta", "pred_ufuse_zerotune", "pred_ufuse"]
+    cols = ["pred_ar1", "pred_fund_p4", "pred_fund_grpa", "pred_level_kf", "pred_constk", "pred_ufuse"]
     sigs = {c: np.full(n, np.nan) for c in cols}
     bufs = {c: [] for c in cols}
     for i in range(n):
@@ -86,78 +81,42 @@ def main():
                 if pd.notna(df.loc[i, "y_delta_kbbl"]):
                     bufs[c].append(float(df.loc[i, "y_delta_kbbl"]) - float(df.loc[i, c]))
 
-    # Pure-MLE State-Space Discovery (Train 2018-2024 ONLY)
-    def run_mle(params):
-        log_q, log_reia, beta, g0, g1, u_mid, g2 = params
-        Q, R_eia = math.exp(log_q), math.exp(log_reia)
-        mu_o, sig_o = np.full(n, np.nan), np.full(n, np.nan)
-        nll, cnt = 0.0, 0
-        for i in range(n):
-            yr = df.loc[i, "year"]
-            pf = df.loc[i, "pred_fund_grpa"]
-            if yr < 2017 or not pd.notna(pf):
-                continue
-            mu_p = beta * float(pf)
-            z = df.loc[i, "sat_d7_gated_kbbl"]
-            if pd.notna(z):
-                R_s = math.exp(np.clip(g0 + g1 * ((df.loc[i, "u_scaled"] - u_mid) ** 2) + g2 * df.loc[i, "log_precip"], 10.0, 24.0))
-                K = Q / (Q + R_s)
-                mu_post, P_post = (1.0 - K) * mu_p + K * float(z), (1.0 - K) * Q
-            else:
-                mu_post, P_post = mu_p, Q
-            var_p = P_post + R_eia
-            mu_o[i], sig_o[i] = mu_post, math.sqrt(var_p)
-            if 2018 <= yr <= 2024 and pd.notna(df.loc[i, "y_delta_kbbl"]):
-                nll += 0.5 * (math.log(2.0 * math.pi * var_p) + ((float(df.loc[i, "y_delta_kbbl"]) - mu_post) ** 2) / var_p)
-                cnt += 1
-        return mu_o, sig_o, nll / max(cnt, 1)
-
-    opt = optimize.minimize(
-        lambda p: run_mle(p)[2],
-        np.array([13.8, 11.5, 1.0, 15.0, 0.5, 0.0, 0.5]),
-        method="L-BFGS-B",
-        bounds=[(10.0, 17.0), (6.0, 15.0), (0.7, 1.2), (11.0, 21.0), (0.0, 4.0), (-0.8, 0.8), (0.0, 4.0)],
-    )
-    mu_mle, sig_mle, _ = run_mle(opt.x)
-    df["mu_mle"], sigs["mu_mle"] = mu_mle, sig_mle
-    print("\n=== 2. Pure-MLE Discovered Physics (Train <2025 ONLY) ===")
-    print(f"  Optimal Util = {50.0 + opt.x[5]*25.0:.1f}% | U-shape g1 = {opt.x[4]:.3f} | Rain g2 = {opt.x[6]:.3f} | sigma_EIA = {math.sqrt(math.exp(opt.x[1])):.1f} kbbl")
-
     splits = [
         ("2017-2026 Full (n=515)", df["fri_dt"] >= "2017-01-01"),
+        ("Post-2019 (n=411)", df["fri_dt"] >= "2019-01-01"),
         ("2025-2026 Held-Out (n=98)", df["fri_dt"] >= "2025-01-01"),
-        ("2025-2026 Fresh Sat (n=76)", (df["fri_dt"] >= "2025-01-01") & (df["sat_d7_gated_kbbl"].notna())),
     ]
     for sname, mask in splits:
         sub = df[mask].dropna(subset=["y_delta_kbbl", "pred_ufuse"])
         y = sub["y_delta_kbbl"].values
         bench = sub["pred_fund_grpa"].values
-        print(f"\n=== 3. Model Comparison: {sname} (actual n={len(sub)}) ===")
+        print(f"\n=== 2. Model Comparison: {sname} (actual n={len(sub)}) ===")
         for label, c in [
             ("B0: AR(1)", "pred_ar1"),
-            ("B1: Fund-GrpA", "pred_fund_grpa"),
-            ("B2: Level-KF", "pred_level_kf"),
-            ("B3: Fixed-Delta", "pred_fixed_delta"),
-            ("U-FUSE-0 (ZeroTune)", "pred_ufuse_zerotune"),
+            ("B1: Fund-P4", "pred_fund_p4"),
+            ("B2: Fund-GrpA", "pred_fund_grpa"),
+            ("B3: Level-KF", "pred_level_kf"),
+            ("B4: ConstK-KF", "pred_constk"),
             ("U-FUSE (Ours)", "pred_ufuse"),
         ]:
             r = eval_series(y, sub[c].values, sigs[c][sub.index], mu_bench=bench)
-            print(f"  {label:20s} | r={r['r']:+.4f} | CRPS={r['CRPS']:6.1f} | MAE={r['MAE']:6.1f} | Hit={r['Hit%']:5.2f}% | Cov90={r['Cov90%']:5.1f}% | PIT_p={r['PIT_p']:.3f} | DM_p={r.get('DM_p', np.nan):.4f}")
+            print(f"  {label:16s} | r={r['r']:+.4f} | CRPS={r['CRPS']:6.1f} | MAE={r['MAE']:6.1f} | Hit={r['Hit%']:5.2f}% | Cov90={r['Cov90%']:5.1f}% | PIT_p={r['PIT_p']:.3f} | DM_p={r.get('DM_p', np.nan):.4f}")
 
     sub17 = df[df["fri_dt"] >= "2017-01-01"].dropna(subset=["y_delta_kbbl", "pred_ufuse"])
-    print("\n=== 4. U-FUSE Ex-Ante Conviction Tiers (2017-2026, n=515) ===")
-    for thr in [0, 500, 1000, 1500]:
-        s = sub17[sub17["pred_ufuse"].abs() >= thr]
+    p_abs = sub17["pred_ufuse"].abs()
+    print("\n=== 3. U-FUSE Disjoint Ex-Ante Conviction Bins (2017-2026, n=515) ===")
+    for lbl, bmask in [
+        ("< 0.5M", p_abs < 500),
+        ("0.5-1.0M", (p_abs >= 500) & (p_abs < 1000)),
+        ("1.0-1.5M", (p_abs >= 1000) & (p_abs < 1500)),
+        (">= 1.5M", p_abs >= 1500),
+    ]:
+        s = sub17[bmask]
         k = int((np.sign(s["y_delta_kbbl"]) == np.sign(s["pred_ufuse"])).sum())
         nt = len(s)
         lo, hi = wilson_ci(k, nt)
         p_val = float(stats.binomtest(k, nt, 0.5, alternative="greater").pvalue)
-        print(f"  |Pred| >= {thr:4d} kbbl: {k:3d}/{nt:3d} = {k/nt*100:5.2f}% (95% CI [{lo:4.1f}%, {hi:4.1f}%], p={p_val:.2e})")
-
-    sub_lb = df[df["fri_dt"] >= "2025-01-01"].dropna(subset=["y_delta_kbbl", "pred_ufuse"])
-    s_lb15 = sub_lb[sub_lb["pred_ufuse"].abs() >= 1500]
-    k_lb = int((np.sign(s_lb15["y_delta_kbbl"]) == np.sign(s_lb15["pred_ufuse"])).sum())
-    print(f"  Held-Out 2025-2026 |Pred| >= 1500 kbbl: {k_lb}/{len(s_lb15)} = {k_lb/len(s_lb15)*100:.1f}%")
+        print(f"  {lbl:10s}: {k:3d}/{nt:3d} = {k/nt*100:5.2f}% (95% CI [{lo:4.1f}%, {hi:4.1f}%], p={p_val:.2e})")
 
 
 if __name__ == "__main__":
