@@ -1,0 +1,79 @@
+name: Weekly Cushing Live Forecast & Reconciliation Tracker
+
+on:
+  # Automatic Tuesday 21:00 UTC public Sentinel-1 & KCUH weather context snapshot
+  schedule:
+    - cron: "0 21 * * 2"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Execution mode: tuesday_seal or wednesday_reconcile"
+        required: true
+        default: "tuesday_seal"
+        type: choice
+        options:
+          - tuesday_seal
+          - wednesday_reconcile
+      fri_dt:
+        description: "EIA week-ending Friday date (YYYY-MM-DD)"
+        required: true
+        type: string
+      m1_ground_kbbl:
+        description: "M1 Ground-Only forecast (kbbl, for tuesday_seal)"
+        required: false
+        type: string
+      m4_ufuse_kbbl:
+        description: "M4 Dual-Track U-FUSE forecast (kbbl, for tuesday_seal)"
+        required: false
+        type: string
+      eia_actual_delta_kbbl:
+        description: "Official EIA weekly change (kbbl, for wednesday_reconcile)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  run_live_tracker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Execute Tuesday Seal (Pre-Release Forecast + Public ASF/KCUH Context)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'tuesday_seal'
+        run: |
+          python live_tracker/scripts/log_tuesday_forecast.py \
+            --fri-dt "${{ inputs.fri_dt }}" \
+            --m1 "${{ inputs.m1_ground_kbbl }}" \
+            --m4 "${{ inputs.m4_ufuse_kbbl }}"
+
+      - name: Execute Wednesday EIA Reconciliation & Root-Cause Analysis
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'wednesday_reconcile'
+        run: |
+          python live_tracker/scripts/reconcile_wednesday_eia.py \
+            --fri-dt "${{ inputs.fri_dt }}" \
+            --actual-delta "${{ inputs.eia_actual_delta_kbbl }}"
+
+      - name: Scheduled Tuesday Public Sentinel-1 & KCUH Weather Dry-Run Check
+        if: github.event_name == 'schedule'
+        run: |
+          FRI_DT=$(python -c "from datetime import datetime, timedelta, timezone; d=datetime.now(timezone.utc); print((d - timedelta(days=(d.weekday()-4)%7)).strftime('%Y-%m-%d'))")
+          python live_tracker/scripts/log_tuesday_forecast.py --fri-dt "$FRI_DT" --dry-run
+
+      - name: Commit and Push Immutable Audit Record
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live_tracker/data/ live_tracker/reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(live-tracker): record ${{ inputs.mode }} for ${{ inputs.fri_dt }}"
+            git push
+          fi
