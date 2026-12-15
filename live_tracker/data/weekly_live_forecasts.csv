@@ -1,0 +1,2 @@
+fri_dt,wed_dt,forecast_logged_utc,pred_m1_ground_kbbl,pred_m4_ufuse_kbbl,sar_fresh_flag,sar_age_days,latest_sar_pass_utc,latest_sar_platform,kcuh_rain_12h_mm,kcuh_max_wind_kt,kcuh_min_dew_spread_c,data_fetch_status,sha256_seal
+2026-12-11,2026-12-16,2026-12-15T05:59:40Z,-311.74,-166.37,1,4.23,2026-12-11T00:27:52Z,S1D,0.0,12.0,4.2,asf:ok|iem:ok,9abbcf13143541de
