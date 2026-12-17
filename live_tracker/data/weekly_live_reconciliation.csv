@@ -1,0 +1,2 @@
+fri_dt,wed_dt,reconciled_utc,eia_actual_delta_kbbl,pred_m1_ground_kbbl,pred_m4_ufuse_kbbl,err_m1_kbbl,err_m4_kbbl,sar_abs_err_diff_kbbl,hit_m1,hit_m4,sar_fresh_flag,sar_age_days,kcuh_rain_12h_mm,kcuh_max_wind_kt,anomaly_flag,primary_cause_tag
+2026-12-11,2026-12-16,2026-12-17T06:14:13Z,-257.0,-311.74,-166.37,-54.74,90.63,35.89,1,1,1,4.23,0.0,12.0,0,WITHIN_NORMAL_BAND
